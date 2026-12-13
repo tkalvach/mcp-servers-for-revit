@@ -59,6 +59,11 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "move_element",
+      "description": "Moves elements by an offset in millimeters",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
       "commandName": "delete_element",
       "description": "Deletes elements using ElementId",
       "assemblyPath": "RevitMCPCommandSet.dll"
