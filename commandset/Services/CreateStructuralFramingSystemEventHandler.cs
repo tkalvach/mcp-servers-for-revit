@@ -184,6 +184,14 @@ namespace RevitMCPCommandSet.Services
                             : "Could not apply elevation offset - Z_OFFSET_VALUE parameter not available");
                     }
 
+                    // A beam system without members means the family cannot be used in it
+                    if (beamSystem.GetBeamIds().Count == 0)
+                    {
+                        trans.RollBack();
+                        throw new Exception($"Revit created no beams with type '{beamType.Family.Name}: {beamType.Name}'. " +
+                            "Load a structural beam family (lintel families do not work in beam systems) or check the boundary and spacing.");
+                    }
+
                     trans.Commit();
 
                     // 9. Get member beam IDs
@@ -456,38 +464,34 @@ namespace RevitMCPCommandSet.Services
         {
             FamilySymbol beamType = null;
 
+            // Only line based structural families can be members of a beam system
+            var framing = new FilteredElementCollector(doc)
+                .OfClass(typeof(FamilySymbol))
+                .OfCategory(BuiltInCategory.OST_StructuralFraming)
+                .Cast<FamilySymbol>()
+                .ToList();
+            var usable = framing
+                .Where(fs => fs.Family.FamilyPlacementType == FamilyPlacementType.CurveDrivenStructural)
+                .ToList();
+            if (usable.Count == 0)
+            {
+                var families = framing.Select(fs => $"{fs.Family.Name} ({fs.Family.FamilyPlacementType})").Distinct();
+                throw new Exception("No beam family usable in a beam system. Loaded framing families: " +
+                    string.Join(", ", families) + ". Load a structural beam family.");
+            }
+
             if (!string.IsNullOrEmpty(beamTypeName))
             {
                 // Try to find by name (check both just name and "Family: Name" format)
-                beamType = new FilteredElementCollector(doc)
-                    .OfClass(typeof(FamilySymbol))
-                    .OfCategory(BuiltInCategory.OST_StructuralFraming)
-                    .Cast<FamilySymbol>()
+                beamType = usable
                     .FirstOrDefault(fs =>
                         fs.Name.IndexOf(beamTypeName, StringComparison.OrdinalIgnoreCase) >= 0 ||
                         fs.Family.Name.IndexOf(beamTypeName, StringComparison.OrdinalIgnoreCase) >= 0 ||
                         $"{fs.Family.Name}: {fs.Name}".IndexOf(beamTypeName, StringComparison.OrdinalIgnoreCase) >= 0);
             }
 
-            // Fallback to first active beam type
-            if (beamType == null)
-            {
-                beamType = new FilteredElementCollector(doc)
-                    .OfClass(typeof(FamilySymbol))
-                    .OfCategory(BuiltInCategory.OST_StructuralFraming)
-                    .Cast<FamilySymbol>()
-                    .FirstOrDefault(fs => fs.IsActive);
-            }
-
-            // Fallback to first beam type (even if inactive)
-            if (beamType == null)
-            {
-                beamType = new FilteredElementCollector(doc)
-                    .OfClass(typeof(FamilySymbol))
-                    .OfCategory(BuiltInCategory.OST_StructuralFraming)
-                    .Cast<FamilySymbol>()
-                    .FirstOrDefault();
-            }
+            // Fallback to an active type, then to any usable one
+            beamType = beamType ?? usable.FirstOrDefault(fs => fs.IsActive) ?? usable[0];
 
             if (beamType == null)
                 throw new Exception("No structural framing beam types found in project. Please load a beam family.");
