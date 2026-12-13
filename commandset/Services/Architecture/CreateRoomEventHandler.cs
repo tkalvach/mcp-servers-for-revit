@@ -256,8 +256,8 @@ namespace RevitMCPCommandSet.Services.Architecture
                             Number = roomNumber, // Use the actual assigned number (may differ from requested if made unique)
                             RequestedNumber = roomInfo.Number, // Original requested number
                             LevelName = level.Name,
-                            Area = room.Area,
-                            Perimeter = room.Perimeter
+                            Area = Utils.MetricUnits.SquareMeters(room.Area),
+                            Perimeter = Utils.MetricUnits.Mm(room.Perimeter)
                         });
                     }
                 }

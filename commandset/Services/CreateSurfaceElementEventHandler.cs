@@ -104,11 +104,14 @@ namespace RevitMCPCommandSet.Services
                             if (floorType == null)
                             {
                                 // Requested typeId was invalid or not provided, fall back to first available
+                                // Pick the existing type whose thickness is closest to the requested one
                                 floorType = new FilteredElementCollector(doc)
                                     .OfClass(typeof(FloorType))
                                     .OfCategory(BuiltInCategory.OST_Floors)
                                     .Cast<FloorType>()
+                                    .OrderBy(t => ThicknessDifference(t, data.Thickness))
                                     .FirstOrDefault();
+                                WarnIfThicknessDiffers(floorType, data.Thickness);
                                 if (floorType == null)
                                 {
                                     _warnings.Add($"No floor types available in project.");
@@ -128,7 +131,9 @@ namespace RevitMCPCommandSet.Services
                                     .OfClass(typeof(RoofType))
                                     .OfCategory(BuiltInCategory.OST_Roofs)
                                     .Cast<RoofType>()
+                                    .OrderBy(t => ThicknessDifference(t, data.Thickness))
                                     .FirstOrDefault();
+                                WarnIfThicknessDiffers(roofType, data.Thickness);
                                 if (roofType == null)
                                 {
                                     _warnings.Add($"No roof types available in project.");
@@ -306,6 +311,20 @@ namespace RevitMCPCommandSet.Services
         /// <summary>
         /// IExternalEventHandler.GetName implementation
         /// </summary>
+        // Difference in mm between a type's thickness and the requested one (0 when none was requested)
+        private static double ThicknessDifference(HostObjAttributes type, double requestedMm)
+        {
+            if (requestedMm <= 0) return 0;
+            CompoundStructure structure = type.GetCompoundStructure();
+            return structure == null ? double.MaxValue : Math.Abs(structure.GetWidth() * 304.8 - requestedMm);
+        }
+
+        private void WarnIfThicknessDiffers(HostObjAttributes type, double requestedMm)
+        {
+            if (type != null && ThicknessDifference(type, requestedMm) > 0.5)
+                _warnings.Add($"No type with thickness {requestedMm:F0}mm. Used the closest one: '{type.Name}'.");
+        }
+
         public string GetName()
         {
             return "Create a surface-based element";

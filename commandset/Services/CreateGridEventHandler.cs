@@ -234,6 +234,20 @@ namespace RevitMCPCommandSet.Services
         {
             List<string> labels = new List<string>();
 
+            // A start label ending in a number ("T1", "A-01") keeps its prefix and counts up.
+            var numbered = System.Text.RegularExpressions.Regex.Match(startLabel ?? "", @"^(.*?)(\d+)$");
+            if (numbered.Success && (numbered.Groups[1].Length > 0 || namingStyle == "numeric")
+                && int.TryParse(numbered.Groups[2].Value, out int firstNumber))
+            {
+                string prefix = numbered.Groups[1].Value;
+                int width = numbered.Groups[2].Length;
+                for (int i = 0; i < count; i++)
+                {
+                    labels.Add(prefix + (firstNumber + i).ToString().PadLeft(width, '0'));
+                }
+                return labels;
+            }
+
             if (namingStyle == "numeric")
             {
                 // Parse starting number from startLabel

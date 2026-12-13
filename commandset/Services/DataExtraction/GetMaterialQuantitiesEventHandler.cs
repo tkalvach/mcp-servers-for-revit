@@ -119,6 +119,11 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                 }
 
                 var materials = materialData.Values.ToList();
+                foreach (var item in materials)
+                {
+                    item.Area = Utils.MetricUnits.SquareMeters(item.Area);
+                    item.Volume = Utils.MetricUnits.CubicMeters(item.Volume);
+                }
                 double totalArea = materials.Sum(m => m.Area);
                 double totalVolume = materials.Sum(m => m.Volume);
 

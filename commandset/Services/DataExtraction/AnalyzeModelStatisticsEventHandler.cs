@@ -137,7 +137,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                     levelStats.Add(new LevelStatistics
                     {
                         LevelName = level.Name,
-                        Elevation = level.Elevation,
+                        Elevation = Utils.MetricUnits.Mm(level.Elevation),
                         ElementCount = elementCount
                     });
                 }

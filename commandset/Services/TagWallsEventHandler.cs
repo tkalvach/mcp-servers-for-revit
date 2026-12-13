@@ -110,9 +110,9 @@ namespace RevitMCPCommandSet.Services
                                         wallName = wall.Name,
                                         location = new
                                         {
-                                            x = midpoint.X,
-                                            y = midpoint.Y,
-                                            z = midpoint.Z
+                                            x = Utils.MetricUnits.Mm(midpoint.X),
+                                            y = Utils.MetricUnits.Mm(midpoint.Y),
+                                            z = Utils.MetricUnits.Mm(midpoint.Z)
                                         }
                                     });
                                 }
@@ -153,9 +153,9 @@ try
                                         wallName = wall.Name,
                                         location = new
                                         {
-                                            x = midpoint.X,
-                                            y = midpoint.Y,
-                                            z = midpoint.Z
+                                            x = Utils.MetricUnits.Mm(midpoint.X),
+                                            y = Utils.MetricUnits.Mm(midpoint.Y),
+                                            z = Utils.MetricUnits.Mm(midpoint.Z)
                                         }
                                     });
                                 }

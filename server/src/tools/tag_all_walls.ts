@@ -5,7 +5,7 @@ import { withRevitConnection } from "../utils/ConnectionManager.js";
 export function registerTagAllWallsTool(server: McpServer) {
   server.tool(
     "tag_all_walls",
-    "Create tags for all walls in the current active view. Tags will be placed at the middle point of each wall.",
+    "Create tags for all walls in the current active view. Tags will be placed at the middle point of each wall. Returned tag locations are in millimeters (mm).",
     {
       useLeader: z
         .boolean()
