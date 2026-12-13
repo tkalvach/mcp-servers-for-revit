@@ -124,7 +124,17 @@ namespace RevitMCPCommandSet.Services
                     }
 
                     // 6. Set beam type
-                    beamSystem.BeamType = beamType;
+                    // The setter throws NullReferenceException in some projects (seen on Revit 2020).
+                    // In that case the member beams are retyped one by one after they exist.
+                    bool retypeMembers = false;
+                    try
+                    {
+                        beamSystem.BeamType = beamType;
+                    }
+                    catch (NullReferenceException)
+                    {
+                        retypeMembers = true;
+                    }
 
                     // 7. Set layout rule (fixed distance + justification)
                     LayoutRuleFixedDistance layoutRule = new LayoutRuleFixedDistance(
@@ -135,6 +145,23 @@ namespace RevitMCPCommandSet.Services
 
                     // 7b. Force regeneration so BeamSystem creates its member beams
                     doc.Regenerate();
+
+                    if (retypeMembers)
+                    {
+                        int retyped = 0;
+                        var memberIds = beamSystem.GetBeamIds();
+                        foreach (ElementId beamId in memberIds)
+                        {
+                            Element member = doc.GetElement(beamId);
+                            if (member != null && member.IsValidType(beamType.Id))
+                            {
+                                member.ChangeTypeId(beamType.Id);
+                                retyped++;
+                            }
+                        }
+                        warnings.Add($"Revit refused to set the beam system type; changed {retyped} of {memberIds.Count} beams to the requested type.");
+                        doc.Regenerate();
+                    }
 
                     // 8. Apply the elevation offset to all member beams
                     double elevationOffsetFt = Parameters.Elevation / 304.8;
