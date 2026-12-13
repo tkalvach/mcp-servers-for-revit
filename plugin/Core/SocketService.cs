@@ -105,7 +105,7 @@ namespace revit_mcp_plugin.Core
             try
             {
                 _isRunning = true;
-                _listener = new TcpListener(IPAddress.Loopback, _port) // loopback only: never expose to the network;
+                _listener = new TcpListener(IPAddress.Loopback, _port); // loopback only: never expose to the network
                 _listener.Start();
 
                 _listenerThread = new Thread(ListenForClients)
