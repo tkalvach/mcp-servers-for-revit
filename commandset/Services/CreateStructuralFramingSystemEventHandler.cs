@@ -224,7 +224,7 @@ namespace RevitMCPCommandSet.Services
                         $"  • Beam type: {beamType.Family.Name}: {beamType.Name}\n" +
                         $"  • Coverage area: {widthMm:F0}mm × {heightMm:F0}mm\n" +
                         $"  • Actual spacing: {actualSpacing:F0}mm\n" +
-                        $"  • Direction: Perpendicular to {Parameters.DirectionEdge} edge\n" +
+                        $"  • Direction: Parallel to {Parameters.DirectionEdge} edge\n" +
                         $"  • Justification: {Parameters.Justify}";
 
                     // Add warnings if any
