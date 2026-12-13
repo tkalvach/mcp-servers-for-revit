@@ -294,3 +294,9 @@ Thank you to the original authors for creating the foundation that this project 
 ## License
 
 [MIT](LICENSE)
+
+## Security
+
+- The plugin listens on `127.0.0.1:8080` only (never on other network interfaces).
+- Every request must carry a shared secret. The plugin creates it on first start in `%APPDATA%\RevitMCP\auth-token`; the MCP server reads the same file. To use your own value, set `REVIT_MCP_AUTH_TOKEN` for both Revit and the MCP server.
+- Commands are opt-in in the plugin settings. Keep `send_code_to_revit` (arbitrary C# execution) disabled unless you need it.
