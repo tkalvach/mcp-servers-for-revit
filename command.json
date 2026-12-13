@@ -59,6 +59,16 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "get_element_info",
+      "description": "Reads all parameters and flip state of elements",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "flip_instance",
+      "description": "Flips doors and windows without mirroring",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
       "commandName": "move_element",
       "description": "Moves elements by an offset in millimeters",
       "assemblyPath": "RevitMCPCommandSet.dll"
