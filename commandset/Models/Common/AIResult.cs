@@ -3,17 +3,17 @@
 public class AIResult<T>
 {
     /// <summary>
-    ///     是否成功
+    ///     Whether it succeeded
     /// </summary>
     public bool Success { get; set; }
 
     /// <summary>
-    ///     消息
+    ///     Message
     /// </summary>
     public string Message { get; set; }
 
     /// <summary>
-    ///     返回数据
+    ///     Returned data
     /// </summary>
     public T Response { get; set; }
 }

@@ -50,46 +50,46 @@ namespace revit_mcp_plugin.Core
             set => _port = value;
         }
 
-        // 初始化
+        // Initialize
         // Initialization.
         public void Initialize(UIApplication uiApp)
         {
             _uiApp = uiApp;
 
-            // 初始化事件管理器
+            // Initialize the event manager
             // Initialize ExternalEventManager
             ExternalEventManager.Instance.Initialize(uiApp, _logger);
 
-            // 记录当前 Revit 版本
+            // Record the current Revit version
             // Get the current Revit version.
             var versionAdapter = new RevitMCPSDK.API.Utils.RevitVersionAdapter(_uiApp.Application);
             string currentVersion = versionAdapter.GetRevitVersion();
-            _logger.Info("当前 Revit 版本: {0}\nCurrent Revit version: {0}", currentVersion);
+            _logger.Info("Current Revit version: {0}\nCurrent Revit version: {0}", currentVersion);
 
 
 
-            // 创建命令执行器
+            // Create the command executor
             // Create CommandExecutor
             _commandExecutor = new CommandExecutor(_commandRegistry, _logger);
 
-            // 加载配置并注册命令
+            // Load the configuration and register the commands
             // Load configuration and register commands.
             ConfigurationManager configManager = new ConfigurationManager(_logger);
             configManager.LoadConfiguration();
             
 
-            //// 从配置中读取服务端口
+            //// Read the service port from the configuration
             //// Read the service port from the configuration.
             //if (configManager.Config.Settings.Port > 0)
             //{
             //    _port = configManager.Config.Settings.Port;
             //}
-            _port = 8080; // 固定端口号 - Hard-wired port number.
+            _port = 8080; // Fixed port number - Hard-wired port number.
 
             // Make sure the auth token exists (generated on first run).
             AuthTokenProvider.GetToken();
 
-            // 加载命令
+            // Load commands
             // Load command.
             CommandManager commandManager = new CommandManager(
                 _commandRegistry, _logger, configManager, _uiApp);
@@ -178,7 +178,7 @@ namespace revit_mcp_plugin.Core
 
                 while (_isRunning && tcpClient.Connected)
                 {
-                    // 读取客户端消息
+                    // Read the client message
                     // Read client messages.
                     int bytesRead = 0;
 
@@ -188,24 +188,24 @@ namespace revit_mcp_plugin.Core
                     }
                     catch (IOException)
                     {
-                        // 客户端断开连接
+                        // Client disconnected
                         // Client disconnected.
                         break;
                     }
 
                     if (bytesRead == 0)
                     {
-                        // 客户端断开连接
+                        // Client disconnected
                         // Client disconnected.
                         break;
                     }
 
                     string message = Encoding.UTF8.GetString(buffer, 0, bytesRead);
-                    System.Diagnostics.Trace.WriteLine($"收到消息: {message}\nReceived message: {message}");
+                    System.Diagnostics.Trace.WriteLine($"Message received: {message}\nReceived message: {message}");
 
                     string response = ProcessJsonRPCRequest(message);
 
-                    // 发送响应
+                    // Send the response
                     // Send response.
                     byte[] responseData = Encoding.UTF8.GetBytes(response);
                     stream.Write(responseData, 0, responseData.Length);
@@ -227,7 +227,7 @@ namespace revit_mcp_plugin.Core
 
             try
             {
-                // 解析JSON-RPC请求
+                // Parse the JSON-RPC request
                 // Parse JSON-RPC requests.
                 // Authenticate the client before doing anything else.
                 JObject rawRequest = JObject.Parse(requestJson);
@@ -245,7 +245,7 @@ namespace revit_mcp_plugin.Core
 
                 request = rawRequest.ToObject<JsonRPCRequest>();
 
-                // 验证请求格式是否有效
+                // Validate that the request format is valid
                 // Verify that the request format is valid.
                 if (request == null || !request.IsValid())
                 {
@@ -256,7 +256,7 @@ namespace revit_mcp_plugin.Core
                     );
                 }
 
-                // 查找命令
+                // Find the command
                 // Search for the command in the registry.
                 if (!_commandRegistry.TryGetCommand(request.Method, out var command))
                 {
@@ -264,7 +264,7 @@ namespace revit_mcp_plugin.Core
                         $"Method '{request.Method}' not found");
                 }
 
-                // 执行命令
+                // Execute command
                 // Execute command.
                 try
                 {                
@@ -279,7 +279,7 @@ namespace revit_mcp_plugin.Core
             }
             catch (JsonException)
             {
-                // JSON解析错误
+                // JSON Parse error
                 // JSON parsing error.
                 return CreateErrorResponse(
                     null,
@@ -289,7 +289,7 @@ namespace revit_mcp_plugin.Core
             }
             catch (Exception ex)
             {
-                // 处理请求时的其他错误
+                // Other errors while processing the request
                 // Catch other errors produced when processing requests.
                 return CreateErrorResponse(
                     null,
