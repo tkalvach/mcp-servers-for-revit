@@ -87,30 +87,14 @@ namespace RevitMCPCommandSet.Services
                 {
                     trans.Start();
 
-                    // 1. Resolve Level - Find nearest existing level to the target elevation (like walls do)
-                    Level level = doc.FindNearestLevel(Parameters.Elevation / 304.8);
-                    if (level == null)
-                    {
-                        // Fallback: try to find any level
-                        level = new FilteredElementCollector(doc)
-                            .OfClass(typeof(Level))
-                            .Cast<Level>()
-                            .FirstOrDefault();
-                    }
-                    if (level == null)
-                    {
-                        throw new Exception("No levels found in project. Please create at least one level before creating beam systems.");
-                    }
+                    // 1. Resolve the level by name; "elevation" is an offset above it
+                    Level level = ResolveLevel(doc, Parameters.LevelName, warnings);
 
-                    // Add info about which level was selected
-                    double levelElevationMm = level.Elevation * 304.8;
-                    warnings.Add($"Using level '{level.Name}' at elevation {levelElevationMm:F0}mm (nearest to target elevation {Parameters.Elevation:F0}mm)");
-
-                    // 2. Build rectangular profile (4 curves in closed loop)
+                    // 2. Build rectangular profile (4 curves in closed loop) in the level plane
                     List<Curve> profileCurves = BuildRectangularProfile(
                         Parameters.XMin, Parameters.XMax,
                         Parameters.YMin, Parameters.YMax,
-                        Parameters.Elevation
+                        level.Elevation * 304.8
                     );
 
                     // 3. Map direction edge to curve index
@@ -119,14 +103,25 @@ namespace RevitMCPCommandSet.Services
                     // 4. Resolve beam type
                     FamilySymbol beamType = ResolveBeamType(doc, Parameters.BeamTypeName);
 
-                    // 5. Create beam system
-                    BeamSystem beamSystem = BeamSystem.Create(
-                        doc,
-                        profileCurves,
-                        level,
-                        curveIndexForDirection,
-                        Parameters.Is3D
-                    );
+                    doc.Regenerate(); // the beam type may have just been activated
+
+                    // 5. Create beam system. The level overload fails in some projects,
+                    // so fall back to an explicit sketch plane on the same level.
+                    BeamSystem beamSystem = null;
+                    try
+                    {
+                        beamSystem = BeamSystem.Create(doc, profileCurves, level, curveIndexForDirection, Parameters.Is3D);
+                    }
+                    catch (Exception ex)
+                    {
+                        warnings.Add($"Level based creation failed ({ex.GetType().Name}), used a sketch plane instead.");
+                    }
+                    if (beamSystem == null)
+                    {
+                        SketchPlane sketchPlane = SketchPlane.Create(doc, level.Id);
+                        Line directionLine = (Line)profileCurves[curveIndexForDirection];
+                        beamSystem = BeamSystem.Create(doc, profileCurves, sketchPlane, directionLine.Direction, Parameters.Is3D);
+                    }
 
                     // 6. Set beam type
                     beamSystem.BeamType = beamType;
@@ -141,37 +136,25 @@ namespace RevitMCPCommandSet.Services
                     // 7b. Force regeneration so BeamSystem creates its member beams
                     doc.Regenerate();
 
-                    // 8. Apply elevation offset to all beams using Z_OFFSET_VALUE parameter
-                    // Note: BeamSystem.Create() places beams at level elevation. We use Z_OFFSET_VALUE to offset them.
-                    double elevationOffsetFt = (Parameters.Elevation / 304.8) - level.Elevation;
+                    // 8. Apply the elevation offset to all member beams
+                    double elevationOffsetFt = Parameters.Elevation / 304.8;
 
                     if (Math.Abs(elevationOffsetFt) > 0.001) // Only apply if there's a meaningful offset
                     {
-                        ICollection<ElementId> beamIdsForElevation = beamSystem.GetBeamIds();
                         int elevationSetCount = 0;
-
-                        foreach (ElementId beamId in beamIdsForElevation)
+                        foreach (ElementId beamId in beamSystem.GetBeamIds())
                         {
-                            FamilyInstance beam = doc.GetElement(beamId) as FamilyInstance;
-                            if (beam != null)
+                            Parameter zOffset = doc.GetElement(beamId)?.get_Parameter(BuiltInParameter.Z_OFFSET_VALUE);
+                            if (zOffset != null && !zOffset.IsReadOnly)
                             {
-                                Parameter zOffset = beam.get_Parameter(BuiltInParameter.Z_OFFSET_VALUE);
-                                if (zOffset != null && !zOffset.IsReadOnly)
-                                {
-                                    zOffset.Set(elevationOffsetFt);
-                                    elevationSetCount++;
-                                }
+                                zOffset.Set(elevationOffsetFt);
+                                elevationSetCount++;
                             }
                         }
 
-                        if (elevationSetCount > 0)
-                        {
-                            warnings.Add($"Applied elevation offset of {Parameters.Elevation:F0}mm to {elevationSetCount} beams");
-                        }
-                        else if (beamIdsForElevation.Count > 0)
-                        {
-                            warnings.Add("Could not apply elevation offset - Z_OFFSET_VALUE parameter not available");
-                        }
+                        warnings.Add(elevationSetCount > 0
+                            ? $"Applied elevation offset of {Parameters.Elevation:F0}mm to {elevationSetCount} beams"
+                            : "Could not apply elevation offset - Z_OFFSET_VALUE parameter not available");
                     }
 
                     trans.Commit();
@@ -234,7 +217,7 @@ namespace RevitMCPCommandSet.Services
             catch (Exception ex)
             {
                 // Build detailed error message with troubleshooting
-                string errorDetails = $"Failed to create beam system: {ex.Message}";
+                string errorDetails = $"Failed to create beam system: {ex.Message} [{ex.GetType().Name}]\n{ex.StackTrace}";
 
                 // Add troubleshooting hints based on common errors
                 if (ex.Message.Contains("level") || ex.Message.Contains("Level"))
@@ -272,7 +255,6 @@ namespace RevitMCPCommandSet.Services
                     Message = errorDetails,
                     Response = null
                 };
-                TaskDialog.Show("Error", errorDetails);
             }
             finally
             {

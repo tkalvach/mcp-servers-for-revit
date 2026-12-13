@@ -64,10 +64,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                         Name = room.get_Parameter(BuiltInParameter.ROOM_NAME)?.AsString() ?? "",
                         Number = room.Number ?? "",
                         Level = room.Level?.Name ?? "No Level",
-                        Area = room.Area, // Already in square feet
-                        Volume = room.Volume, // Already in cubic feet
-                        Perimeter = room.Perimeter, // Already in feet
-                        UnboundedHeight = room.UnboundedHeight, // Already in feet
+                        Area = Utils.MetricUnits.SquareMeters(room.Area), // m2
+                        Volume = Utils.MetricUnits.CubicMeters(room.Volume), // m3
+                        Perimeter = Utils.MetricUnits.Mm(room.Perimeter), // mm
+                        UnboundedHeight = Utils.MetricUnits.Mm(room.UnboundedHeight), // mm
                         Department = room.get_Parameter(BuiltInParameter.ROOM_DEPARTMENT)?.AsString() ?? "",
                         Comments = room.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString() ?? "",
                         Phase = doc.GetElement(room.get_Parameter(BuiltInParameter.ROOM_PHASE)?.AsElementId())?.Name ?? "",
@@ -81,7 +81,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                 ResultInfo = new ExportRoomDataResult
                 {
                     TotalRooms = rooms.Count,
-                    TotalArea = totalArea,
+                    TotalArea = Utils.MetricUnits.SquareMeters(totalArea),
                     Rooms = rooms,
                     Success = true,
                     Message = $"Successfully exported {rooms.Count} rooms"

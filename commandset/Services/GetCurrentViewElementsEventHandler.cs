@@ -186,16 +186,16 @@ namespace RevitMCPCommandSet.Services
                 if (element.Location is LocationPoint locationPoint)
                 {
                     var point = locationPoint.Point;
-                    properties.Add("LocationX", point.X.ToString("F2"));
-                    properties.Add("LocationY", point.Y.ToString("F2"));
-                    properties.Add("LocationZ", point.Z.ToString("F2"));
+                    properties.Add("LocationX", Utils.MetricUnits.MmText(point.X));
+                    properties.Add("LocationY", Utils.MetricUnits.MmText(point.Y));
+                    properties.Add("LocationZ", Utils.MetricUnits.MmText(point.Z));
                 }
                 else if (element.Location is LocationCurve locationCurve)
                 {
                     var curve = locationCurve.Curve;
-                    properties.Add("Start", $"{curve.GetEndPoint(0).X:F2}, {curve.GetEndPoint(0).Y:F2}, {curve.GetEndPoint(0).Z:F2}");
-                    properties.Add("End", $"{curve.GetEndPoint(1).X:F2}, {curve.GetEndPoint(1).Y:F2}, {curve.GetEndPoint(1).Z:F2}");
-                    properties.Add("Length", curve.Length.ToString("F2"));
+                    properties.Add("Start", $"{Utils.MetricUnits.MmText(curve.GetEndPoint(0).X)}, {Utils.MetricUnits.MmText(curve.GetEndPoint(0).Y)}, {Utils.MetricUnits.MmText(curve.GetEndPoint(0).Z)}");
+                    properties.Add("End", $"{Utils.MetricUnits.MmText(curve.GetEndPoint(1).X)}, {Utils.MetricUnits.MmText(curve.GetEndPoint(1).Y)}, {Utils.MetricUnits.MmText(curve.GetEndPoint(1).Z)}");
+                    properties.Add("Length", Utils.MetricUnits.MmText(curve.Length));
                 }
             }
 

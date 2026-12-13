@@ -29,10 +29,10 @@ namespace RevitMCPCommandSet.Models.DataExtraction
         public double Volume { get; set; } // Cubic feet
 
         [JsonProperty("perimeter")]
-        public double Perimeter { get; set; } // Feet
+        public double Perimeter { get; set; } // mm
 
         [JsonProperty("unboundedHeight")]
-        public double UnboundedHeight { get; set; } // Feet
+        public double UnboundedHeight { get; set; } // mm
 
         [JsonProperty("department")]
         public string Department { get; set; }
