@@ -1,4 +1,26 @@
 import * as net from "net";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
+
+/**
+ * Shared secret for the Revit plugin. Taken from REVIT_MCP_AUTH_TOKEN, otherwise
+ * from %APPDATA%\RevitMCP\auth-token (created by the plugin on first start).
+ */
+function loadAuthToken(): string {
+  const fromEnv = process.env.REVIT_MCP_AUTH_TOKEN?.trim();
+  if (fromEnv) return fromEnv;
+  const appData =
+    process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
+  const tokenPath = path.join(appData, "RevitMCP", "auth-token");
+  try {
+    return fs.readFileSync(tokenPath, "utf8").trim();
+  } catch {
+    throw new Error(
+      `Revit auth token not found. Start Revit with the plugin once (it creates ${tokenPath}) or set REVIT_MCP_AUTH_TOKEN.`
+    );
+  }
+}
 
 export class RevitClientConnection {
   host: string;
@@ -106,6 +128,7 @@ export class RevitClientConnection {
           method: command,
           params: params,
           id: requestId,
+          auth: loadAuthToken(),
         };
 
         // Store the callback function

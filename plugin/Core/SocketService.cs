@@ -86,6 +86,9 @@ namespace revit_mcp_plugin.Core
             //}
             _port = 8080; // Fixed port number - Hard-wired port number.
 
+            // Make sure the auth token exists (generated on first run).
+            AuthTokenProvider.GetToken();
+
             // Load commands
             // Load command.
             CommandManager commandManager = new CommandManager(
@@ -102,7 +105,7 @@ namespace revit_mcp_plugin.Core
             try
             {
                 _isRunning = true;
-                _listener = new TcpListener(IPAddress.Any, _port);
+                _listener = new TcpListener(IPAddress.Loopback, _port); // loopback only: never expose to the network
                 _listener.Start();
 
                 _listenerThread = new Thread(ListenForClients)
@@ -226,7 +229,21 @@ namespace revit_mcp_plugin.Core
             {
                 // Parse the JSON-RPC request
                 // Parse JSON-RPC requests.
-                request = JsonConvert.DeserializeObject<JsonRPCRequest>(requestJson);
+                // Authenticate the client before doing anything else.
+                JObject rawRequest = JObject.Parse(requestJson);
+                string suppliedToken = rawRequest["auth"]?.Type == JTokenType.String
+                    ? rawRequest["auth"].Value<string>()
+                    : null;
+                if (!AuthTokenProvider.IsValid(suppliedToken))
+                {
+                    return CreateErrorResponse(
+                        rawRequest["id"]?.ToString(),
+                        -32001,
+                        "Unauthorized: missing or invalid auth token"
+                    );
+                }
+
+                request = rawRequest.ToObject<JsonRPCRequest>();
 
                 // Validate that the request format is valid
                 // Verify that the request format is valid.
