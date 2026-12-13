@@ -142,8 +142,8 @@ public class StructuralFramingSystemCreationInfo
 
         if (DirectionEdge.ToLower() == "bottom" || DirectionEdge.ToLower() == "top")
         {
-            // Beams run perpendicular to direction edge (along Y)
-            // Spacing applies in X direction
+            // Beams run parallel to the direction edge (along X)
+            // Spacing applies in Y direction
             if (Spacing > width)
             {
                 errorMessage = $"Warning: spacing ({Spacing}mm) is greater than boundary width ({width}mm). This may create very few beams.";

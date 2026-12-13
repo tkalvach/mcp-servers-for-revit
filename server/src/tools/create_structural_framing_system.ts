@@ -32,7 +32,7 @@ export function registerCreateStructuralFramingSystemTool(server: McpServer) {
         .enum(["bottom", "right", "top", "left"])
         .default("bottom")
         .describe(
-          "Which edge defines the beam direction. Beams run perpendicular to this edge. 'bottom'/'top' = beams run in Y direction, 'left'/'right' = beams run in X direction."
+          "Which edge defines the beam direction. Beams run parallel to this edge. 'bottom'/'top' = beams run in X direction, 'left'/'right' = beams run in Y direction."
         ),
       layoutRule: z
         .enum(["fixed_distance"])
