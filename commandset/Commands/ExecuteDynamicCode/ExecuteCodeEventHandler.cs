@@ -203,12 +203,29 @@ namespace AIGeneratedCode
             }
 
             // Compile the code
-            var compilation = CSharpCompilation.Create(
-                "AIGeneratedCode",
-                syntaxTrees: new[] { syntaxTree },
-                references: references,
-                options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-            );
+            CSharpCompilation compilation = null;
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                compilation = CSharpCompilation.Create(
+                    "AIGeneratedCode",
+                    syntaxTrees: new[] { syntaxTree },
+                    references: references,
+                    options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                );
+
+                // CS0009: "Metadata file '...' could not be opened". Some assemblies loaded in Revit pass the lazy
+                // checks above but still cannot be read by Roslyn; drop them and try again.
+                var unreadable = compilation.GetDiagnostics()
+                    .Where(d => d.Id == "CS0009")
+                    .Select(d => d.GetMessage())
+                    .ToList();
+                if (unreadable.Count == 0) break;
+
+                var before = references.Count;
+                references.RemoveAll(r => r is PortableExecutableReference per && !string.IsNullOrEmpty(per.FilePath)
+                    && unreadable.Any(m => m.Contains(per.FilePath)));
+                if (references.Count == before) break;
+            }
 
             using (var ms = new MemoryStream())
             {
