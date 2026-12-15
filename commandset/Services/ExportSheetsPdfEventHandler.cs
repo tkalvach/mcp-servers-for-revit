@@ -112,8 +112,7 @@ namespace RevitMCPCommandSet.Services
 
             // Paper sizes of the printer, read with the printer selected, restored right away.
             var papers = new List<string>();
-            var restore = Snapshot(pm, ps);
-            try
+                        try
             {
                 if (problems.Count == 0)
                 {
@@ -127,7 +126,7 @@ namespace RevitMCPCommandSet.Services
             }
             finally
             {
-                Restore(pm, ps, restore, oldPrinter);
+                Restore(pm, ps, oldPrinter);
             }
 
             var plans = sheets.Select(s => Plan(s, papers, req)).ToList();
@@ -171,8 +170,7 @@ namespace RevitMCPCommandSet.Services
             var remaining = new List<string>();
             var clock = Stopwatch.StartNew();
 
-            restore = Snapshot(pm, ps);
-            try
+                        try
             {
                 SelectPrinter(pm, ps, req.Printer);
                 foreach (var plan in plans)
@@ -200,7 +198,7 @@ namespace RevitMCPCommandSet.Services
             }
             finally
             {
-                Restore(pm, ps, restore, oldPrinter);
+                Restore(pm, ps, oldPrinter);
             }
 
             return new
@@ -380,29 +378,6 @@ namespace RevitMCPCommandSet.Services
             return (Math.Round(w), Math.Round(h));
         }
 
-        // The state of the print manager that the export changes.
-        private class PrintState
-        {
-            public bool WasInSession;
-            public PrintSetting Setting;
-        }
-
-        private static PrintState Snapshot(PrintManager pm, PrintSetup ps)
-        {
-            var state = new PrintState();
-            try
-            {
-                var current = ps.CurrentPrintSetting;
-                state.WasInSession = current is InSessionPrintSetting;
-                state.Setting = current as PrintSetting;
-            }
-            catch
-            {
-                state.WasInSession = true;
-            }
-            return state;
-        }
-
         // A stored print setting can be incompatible with the virtual printer, so the in-session one is used.
         private static void SelectPrinter(PrintManager pm, PrintSetup ps, string printer)
         {
@@ -412,7 +387,7 @@ namespace RevitMCPCommandSet.Services
             ps.CurrentPrintSetting = ps.InSession;
         }
 
-        private static void Restore(PrintManager pm, PrintSetup ps, PrintState state, string oldPrinter)
+        private static void Restore(PrintManager pm, PrintSetup ps, string oldPrinter)
         {
             try
             {
