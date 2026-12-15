@@ -17,6 +17,34 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
         public const string TransactionModeAuto = "auto";
         public const string TransactionModeNone = "none";
 
+        // Revit 2020 (.NET Framework 4.8) has no binding redirects for Roslyn's dependencies, so Roslyn asks
+        // for e.g. System.Runtime.CompilerServices.Unsafe 4.0.4.1 while the newer file sits next to this assembly.
+        // Resolve such requests from this assembly's folder, ignoring the requested version.
+        static ExecuteCodeEventHandler()
+        {
+            var dir = Path.GetDirectoryName(typeof(ExecuteCodeEventHandler).Assembly.Location);
+            AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+            {
+                try
+                {
+                    var name = new AssemblyName(args.Name).Name;
+                    foreach (var loaded in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!loaded.IsDynamic && string.Equals(loaded.GetName().Name, name, StringComparison.OrdinalIgnoreCase)
+                            && !string.IsNullOrEmpty(loaded.Location)
+                            && string.Equals(Path.GetDirectoryName(loaded.Location), dir, StringComparison.OrdinalIgnoreCase))
+                            return loaded;
+                    }
+                    var candidate = Path.Combine(dir, name + ".dll");
+                    return File.Exists(candidate) ? Assembly.LoadFrom(candidate) : null;
+                }
+                catch
+                {
+                    return null;
+                }
+            };
+        }
+
         // Code execution parameters
         private string _generatedCode;
         private object[] _executionParameters;
