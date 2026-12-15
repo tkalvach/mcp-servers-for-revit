@@ -242,36 +242,30 @@ namespace RevitMCPCommandSet.Services
                     foreach (var id in doc.GetPrintSettingIds())
                         if (doc.GetElement(id) is PrintSetting candidate && candidate.Name == TempSettingName) temp = candidate;
                     if (temp == null) throw new InvalidOperationException("Temporary print setting was not created");
-                    try
-                    {
-                        ps.CurrentPrintSetting = temp;
-                        var par = temp.PrintParameters;
-                        PaperSize paper = null;
-                        foreach (PaperSize p in pm.PaperSizes) if (p.Name == plan.PaperName) paper = p;
-                        par.PaperSize = paper ?? throw new InvalidOperationException($"Paper '{plan.PaperName}' not available");
-                        par.ZoomType = ZoomType.Zoom;
-                        par.Zoom = 100;
-                        par.PageOrientation = plan.WidthMm >= plan.HeightMm ? PageOrientationType.Landscape : PageOrientationType.Portrait;
-                        TrySet(() => par.PaperPlacement = PaperPlacementType.Center);
-                        TrySet(() => par.MarginType = MarginType.NoMargin);
-                        TrySet(() => par.HideCropBoundaries = true);
-                        TrySet(() => par.HideScopeBoxes = true);
-                        TrySet(() => par.HideReforWorkPlanes = true);
-                        TrySet(() => par.HideUnreferencedViewTags = true);
-                        TrySet(() => par.ColorDepth = ColorDepthType.Color);
-                        ps.Save();
-                        pm.Apply();
-                        if (!pm.SubmitPrint())
-                            throw new InvalidOperationException("Revit refused the print job");
-                        WaitForPostScript(portFile);
-                    }
-                    finally
-                    {
-                        DeleteTempSetting(doc, ps);
-                    }
+                    ps.CurrentPrintSetting = temp;
+                    var par = temp.PrintParameters;
+                    PaperSize paper = null;
+                    foreach (PaperSize p in pm.PaperSizes) if (p.Name == plan.PaperName) paper = p;
+                    par.PaperSize = paper ?? throw new InvalidOperationException($"Paper '{plan.PaperName}' not available");
+                    par.ZoomType = ZoomType.Zoom;
+                    par.Zoom = 100;
+                    par.PageOrientation = plan.WidthMm >= plan.HeightMm ? PageOrientationType.Landscape : PageOrientationType.Portrait;
+                    TrySet(() => par.PaperPlacement = PaperPlacementType.Center);
+                    TrySet(() => par.MarginType = MarginType.NoMargin);
+                    TrySet(() => par.HideCropBoundaries = true);
+                    TrySet(() => par.HideScopeBoxes = true);
+                    TrySet(() => par.HideReforWorkPlanes = true);
+                    TrySet(() => par.HideUnreferencedViewTags = true);
+                    TrySet(() => par.ColorDepth = ColorDepthType.Color);
+                    ps.Save();
+                    pm.Apply();
+                    if (!pm.SubmitPrint())
+                        throw new InvalidOperationException("Revit refused the print job");
+                    WaitForPostScript(portFile);
                 }
                 finally
                 {
+                    DeleteTempSetting(doc, ps);
                     transaction.RollBack();
                 }
             }
@@ -440,6 +434,111 @@ namespace RevitMCPCommandSet.Services
             // A stored setting made for another printer (for example one from pdfFactory) makes Revit show a
             // warning when it is selected again, so only the in-session setting is selected.
             try { ps.CurrentPrintSetting = ps.InSession; } catch { }
+        }
+
+        private static List<ViewSheet> CollectSheets(Document doc, ExportSheetsPdfRequest req)
+        {
+            var result = new List<ViewSheet>();
+            var all = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>().Where(s => !s.IsTemplate).ToList();
+            foreach (var number in req.SheetNumbers)
+            {
+                var sheet = all.FirstOrDefault(s => string.Equals(s.SheetNumber, number, StringComparison.OrdinalIgnoreCase));
+                if (sheet == null) throw new ArgumentException($"Sheet with number '{number}' not found");
+                if (!result.Contains(sheet)) result.Add(sheet);
+            }
+            foreach (var id in req.SheetIds)
+            {
+                if (!long.TryParse(id, out var value)) throw new ArgumentException($"Invalid sheet id '{id}'");
+                var sheet = all.FirstOrDefault(s => s.Id.GetIntValue() == value);
+                if (sheet == null) throw new ArgumentException($"Sheet with id '{id}' not found");
+                if (!result.Contains(sheet)) result.Add(sheet);
+            }
+            if (result.Count == 0 && doc.ActiveView is ViewSheet active) result.Add(active);
+            return result;
+        }
+
+        private SheetPlan Plan(ViewSheet sheet, List<string> papers, ExportSheetsPdfRequest req)
+        {
+            var plan = new SheetPlan { Sheet = sheet, FileName = BuildFileName(sheet, req.FileNameTemplate) };
+            var blocks = new FilteredElementCollector(sheet.Document, sheet.Id)
+                .OfCategory(BuiltInCategory.OST_TitleBlocks).WhereElementIsNotElementType().ToElements();
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            foreach (var block in blocks)
+            {
+                var box = block.get_BoundingBox(sheet);
+                if (box == null) continue;
+                minX = Math.Min(minX, box.Min.X); minY = Math.Min(minY, box.Min.Y);
+                maxX = Math.Max(maxX, box.Max.X); maxY = Math.Max(maxY, box.Max.Y);
+            }
+            if (minX == double.MaxValue)
+            {
+                plan.Problem = "Sheet has no title block, its format is unknown";
+                return plan;
+            }
+            plan.WidthMm = Math.Round((maxX - minX) * MmPerFoot);
+            plan.HeightMm = Math.Round((maxY - minY) * MmPerFoot);
+
+            double a = Math.Min(plan.WidthMm, plan.HeightMm), b = Math.Max(plan.WidthMm, plan.HeightMm);
+            foreach (var (name, sa, sb) in Standard)
+            {
+                if (Math.Abs(a - sa) <= 2 && Math.Abs(b - sb) <= 2 && papers.Contains(name))
+                {
+                    plan.PaperName = name;
+                    plan.WantedPaper = name;
+                    return plan;
+                }
+            }
+            string direct = $"PS_{plan.WidthMm}x{plan.HeightMm}";
+            string swapped = $"PS_{plan.HeightMm}x{plan.WidthMm}";
+            plan.WantedPaper = direct;
+            if (papers.Contains(direct)) plan.PaperName = direct;
+            else if (papers.Contains(swapped)) plan.PaperName = swapped;
+            else if (papers.Count > 0)
+                plan.Problem = $"The printer has no paper for {plan.WidthMm} x {plan.HeightMm} mm. Add a Windows paper form named {direct} (width x height in mm) to the print server and restart Revit";
+            return plan;
+        }
+
+        private static string BuildFileName(ViewSheet sheet, string template)
+        {
+            string name = (string.IsNullOrWhiteSpace(template) ? "{number}-{name}" : template)
+                .Replace("{number}", sheet.SheetNumber)
+                .Replace("{name}", sheet.Name);
+            name = Regex.Replace(name, @"\s*-\s*", "-");
+            name = Regex.Replace(name, @"\s+", "-");
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            name = name.Trim('-', '.', ' ');
+            return (name.Length == 0 ? "sheet" : name) + ".pdf";
+        }
+
+        private static string FindGhostscript(string given)
+        {
+            if (!string.IsNullOrWhiteSpace(given)) return File.Exists(given) ? given : null;
+            foreach (var path in new[]
+            {
+                @"C:\Program Files\PDF24\gs\bin\gswin64c.exe",
+                @"C:\Program Files (x86)\PDF24\gs\bin\gswin64c.exe"
+            })
+                if (File.Exists(path)) return path;
+            return null;
+        }
+
+        // The port of the printer must be a file path, then every job is written to that file.
+        private static string ReadPortFile(string printer)
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Print\Printers\" + printer))
+                {
+                    var port = key?.GetValue("Port") as string;
+                    if (port == null) return null;
+                    port = port.Split(',')[0].Trim();
+                    return Path.IsPathRooted(port) && !port.Equals("FILE:", StringComparison.OrdinalIgnoreCase) ? port : null;
+                }
+            }
+            catch
+            {
+                return null;
+            }
         }
     }
 }
