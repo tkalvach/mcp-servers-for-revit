@@ -132,6 +132,7 @@ If using a release ZIP, the command set is pre-installed inside the plugin. For 
 | `move_element` | Move elements by an offset in millimeters |
 | `get_element_info` | Read all parameters and flip state of elements |
 | `get_project_location` | Read base points, shared coordinates, project locations, links and level bases |
+| `set_project_location` | Write Survey Point shared coordinates and level type elevation base (preview unless confirmed) |
 | `set_type_parameters` | Write type parameters such as Type Mark, Description, Type Comments, URL |
 | `flip_instance` | Flip doors and windows without mirroring |
 | `operate_element` | Operate on elements (select, setColor, hide, etc.) |
