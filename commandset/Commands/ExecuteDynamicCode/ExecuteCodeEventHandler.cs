@@ -184,11 +184,23 @@ namespace AIGeneratedCode
             var syntaxTree = CSharpSyntaxTree.ParseText(wrappedCode);
 
             // Add the required assembly references (reference all loaded assemblies)
-            var references = AppDomain.CurrentDomain.GetAssemblies()
-                .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-                .Select(a => MetadataReference.CreateFromFile(a.Location))
-                .Cast<MetadataReference>()
-                .ToList();
+            // Metadata is read lazily by Roslyn, so force it here and skip assemblies it cannot parse
+            // (e.g. native or obfuscated assemblies of other Revit add-ins), which would otherwise fail the whole compilation.
+            var references = new List<MetadataReference>();
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (a.IsDynamic || string.IsNullOrEmpty(a.Location)) continue;
+                try
+                {
+                    var reference = MetadataReference.CreateFromFile(a.Location);
+                    reference.GetMetadata();
+                    references.Add(reference);
+                }
+                catch (Exception)
+                {
+                    // Skip unreadable assembly
+                }
+            }
 
             // Compile the code
             var compilation = CSharpCompilation.Create(
