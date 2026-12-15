@@ -25,7 +25,7 @@ namespace RevitMCPCommandSet.Services
     }
 
     /// <summary>
-    /// Writes the shared coordinates of the Survey Point (through the active project location,
+    /// Writes the shared coordinates of the Project Base Point (through the active project location,
     /// so no element moves) and the elevation base of level types. Without confirm it only
     /// returns the planned change.
     /// </summary>
@@ -106,15 +106,17 @@ namespace RevitMCPCommandSet.Services
                 var request = _request;
 
                 // Plan everything first, all or nothing
-                var survey = BasePoint.GetSurveyPoint(doc);
+                var projectBasePoint = BasePoint.GetProjectBasePoint(doc);
                 var location = doc.ActiveProjectLocation;
                 ProjectPosition oldPosition = null, newPosition = null;
                 XYZ origin = null;
                 if (request.HasSharedCoordinates)
                 {
-                    if (survey == null || location == null)
-                        throw new InvalidOperationException("The document has no Survey Point or active project location");
-                    origin = survey.Position;
+                    if (projectBasePoint == null || location == null)
+                        throw new InvalidOperationException("The document has no Project Base Point or active project location");
+                    // The shared coordinates are read and written at the Project Base Point, which stays where it is.
+                    // The Survey Point is the shared origin and follows the change.
+                    origin = projectBasePoint.Position;
                     oldPosition = location.GetProjectPosition(origin);
                     newPosition = new ProjectPosition(
                         request.EastWestMm.HasValue ? ToFeet(request.EastWestMm.Value) : oldPosition.EastWest,
@@ -203,7 +205,7 @@ namespace RevitMCPCommandSet.Services
                     }
                 }
 
-                var actual = request.HasSharedCoordinates ? location.GetProjectPosition(survey.Position) : null;
+                var actual = request.HasSharedCoordinates ? location.GetProjectPosition(origin) : null;
                 Result = Describe(true, actual);
             }
             catch (Exception ex)

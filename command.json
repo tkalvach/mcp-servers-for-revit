@@ -65,7 +65,7 @@
     },
     {
       "commandName": "set_project_location",
-      "description": "Writes shared coordinates of the Survey Point and the elevation base of level types, preview unless confirmed",
+      "description": "Writes shared coordinates of the Project Base Point and the elevation base of level types, preview unless confirmed",
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
