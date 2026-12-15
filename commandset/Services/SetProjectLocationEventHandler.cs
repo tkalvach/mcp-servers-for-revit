@@ -81,18 +81,19 @@ namespace RevitMCPCommandSet.Services
 
         private static string BaseName(int value) => value == 1 ? "Survey Point" : "Project Base Point";
 
-        // What must not move: internal level elevations and the base points
-        private static List<double> Fingerprint(Document doc)
+        // What must not move: internal level elevations and the Project Base Point.
+        // The Survey Point is not listed: it sits at the shared origin, so it follows the shared coordinates.
+        private static List<(string Name, double Value)> Fingerprint(Document doc)
         {
-            var values = new List<double>();
+            var values = new List<(string, double)>();
             foreach (var level in new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Id.GetIntValue()))
-                values.Add(level.Elevation);
-            foreach (var point in new[] { BasePoint.GetProjectBasePoint(doc), BasePoint.GetSurveyPoint(doc) })
+                values.Add(($"level '{level.Name}' elevation", level.Elevation));
+            var basePoint = BasePoint.GetProjectBasePoint(doc);
+            if (basePoint != null)
             {
-                if (point == null) continue;
-                values.Add(point.Position.X);
-                values.Add(point.Position.Y);
-                values.Add(point.Position.Z);
+                values.Add(("Project Base Point X", basePoint.Position.X));
+                values.Add(("Project Base Point Y", basePoint.Position.Y));
+                values.Add(("Project Base Point Z", basePoint.Position.Z));
             }
             return values;
         }
@@ -183,9 +184,13 @@ namespace RevitMCPCommandSet.Services
                             item.Parameter.Set(item.New);
 
                         var fingerprintAfter = Fingerprint(doc);
-                        if (fingerprintBefore.Count != fingerprintAfter.Count ||
-                            fingerprintBefore.Where((v, i) => Math.Abs(v - fingerprintAfter[i]) > 1e-9).Any())
-                            throw new InvalidOperationException("The change would move levels or base points, it was cancelled");
+                        var moved = fingerprintBefore.Zip(fingerprintAfter, (x, y) => (x.Name, x.Value, After: y.Value))
+                            .Where(x => Math.Abs(x.Value - x.After) > 1e-9)
+                            .Select(x => $"{x.Name}: {MetricUnits.Mm(x.Value)} -> {MetricUnits.Mm(x.After)} mm")
+                            .ToList();
+                        if (moved.Count > 0 || fingerprintBefore.Count != fingerprintAfter.Count)
+                            throw new InvalidOperationException(
+                                "The change would move levels or the Project Base Point, it was cancelled: " + string.Join("; ", moved));
 
                         if (transaction.Commit() != TransactionStatus.Committed)
                             throw new InvalidOperationException("Revit rolled back the change");
