@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -84,13 +84,51 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
             catch (Exception ex)
             {
                 ResultInfo.Success = false;
-                ResultInfo.ErrorMessage = $"Execution failed: {ex.Message}";
+                ResultInfo.ErrorMessage = $"Execution failed: {DescribeException(ex)}";
             }
             finally
             {
                 TaskCompleted = true;
                 _resetEvent.Set();
             }
+        }
+
+        /// <summary>
+        /// Builds a diagnostic message: the full exception chain (including inner exceptions)
+        /// and, for load/initialization failures, the versions of the assemblies Roslyn depends on.
+        /// </summary>
+        private static string DescribeException(Exception ex)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (var e = ex; e != null; e = e.InnerException)
+            {
+                sb.AppendLine($"{e.GetType().FullName}: {e.Message}");
+                if (e is ReflectionTypeLoadException rtle)
+                {
+                    foreach (var le in rtle.LoaderExceptions ?? Array.Empty<Exception>())
+                        sb.AppendLine($"  loader: {le?.Message}");
+                }
+                if (e is FileLoadException fle && !string.IsNullOrEmpty(fle.FusionLog))
+                    sb.AppendLine($"  fusion: {fle.FusionLog}");
+            }
+            sb.AppendLine(ex.StackTrace);
+            sb.AppendLine("Loaded assemblies relevant to Roslyn:");
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies()
+                         .Where(a => !a.IsDynamic)
+                         .OrderBy(a => a.GetName().Name))
+            {
+                var n = a.GetName();
+                if (n.Name.StartsWith("Microsoft.CodeAnalysis") || n.Name.StartsWith("System.Collections.Immutable")
+                    || n.Name.StartsWith("System.Reflection.Metadata") || n.Name.StartsWith("System.Memory")
+                    || n.Name.StartsWith("System.Buffers") || n.Name.StartsWith("System.Runtime.CompilerServices.Unsafe")
+                    || n.Name.StartsWith("System.Numerics.Vectors") || n.Name.StartsWith("System.Text.Encoding.CodePages"))
+                {
+                    string loc;
+                    try { loc = a.Location; } catch { loc = "?"; }
+                    sb.AppendLine($"  {n.Name} {n.Version} {loc}");
+                }
+            }
+            return sb.ToString();
         }
 
         private object CompileAndExecuteCode(string code, Document doc, object[] parameters)
