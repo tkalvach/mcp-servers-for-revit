@@ -81,13 +81,13 @@ namespace RevitMCPCommandSet.Services
 
         private static string BaseName(int value) => value == 1 ? "Survey Point" : "Project Base Point";
 
-        // What must not move: internal level elevations and the Project Base Point.
+        // What must not move: level elevations above the Project Base Point (Level.Elevation depends on the elevation base) and the Project Base Point.
         // The Survey Point is not listed: it sits at the shared origin, so it follows the shared coordinates.
         private static List<(string Name, double Value)> Fingerprint(Document doc)
         {
             var values = new List<(string, double)>();
             foreach (var level in new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Id.GetIntValue()))
-                values.Add(($"level '{level.Name}' elevation", level.Elevation));
+                values.Add(($"level '{level.Name}' elevation above Project Base Point", level.ProjectElevation));
             var basePoint = BasePoint.GetProjectBasePoint(doc);
             if (basePoint != null)
             {
