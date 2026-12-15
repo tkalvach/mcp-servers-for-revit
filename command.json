@@ -69,6 +69,11 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "set_type_parameters",
+      "description": "Writes type parameters (Type Mark, Description, Type Comments, URL and others)",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
       "commandName": "flip_instance",
       "description": "Flips doors and windows without mirroring",
       "assemblyPath": "RevitMCPCommandSet.dll"
