@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -16,6 +16,34 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
     {
         public const string TransactionModeAuto = "auto";
         public const string TransactionModeNone = "none";
+
+        // Revit 2020 (.NET Framework 4.8) has no binding redirects for Roslyn's dependencies, so Roslyn asks
+        // for e.g. System.Runtime.CompilerServices.Unsafe 4.0.4.1 while the newer file sits next to this assembly.
+        // Resolve such requests from this assembly's folder, ignoring the requested version.
+        static ExecuteCodeEventHandler()
+        {
+            var dir = Path.GetDirectoryName(typeof(ExecuteCodeEventHandler).Assembly.Location);
+            AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+            {
+                try
+                {
+                    var name = new AssemblyName(args.Name).Name;
+                    foreach (var loaded in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!loaded.IsDynamic && string.Equals(loaded.GetName().Name, name, StringComparison.OrdinalIgnoreCase)
+                            && !string.IsNullOrEmpty(loaded.Location)
+                            && string.Equals(Path.GetDirectoryName(loaded.Location), dir, StringComparison.OrdinalIgnoreCase))
+                            return loaded;
+                    }
+                    var candidate = Path.Combine(dir, name + ".dll");
+                    return File.Exists(candidate) ? Assembly.LoadFrom(candidate) : null;
+                }
+                catch
+                {
+                    return null;
+                }
+            };
+        }
 
         // Code execution parameters
         private string _generatedCode;
@@ -84,13 +112,51 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
             catch (Exception ex)
             {
                 ResultInfo.Success = false;
-                ResultInfo.ErrorMessage = $"Execution failed: {ex.Message}";
+                ResultInfo.ErrorMessage = $"Execution failed: {DescribeException(ex)}";
             }
             finally
             {
                 TaskCompleted = true;
                 _resetEvent.Set();
             }
+        }
+
+        /// <summary>
+        /// Builds a diagnostic message: the full exception chain (including inner exceptions)
+        /// and, for load/initialization failures, the versions of the assemblies Roslyn depends on.
+        /// </summary>
+        private static string DescribeException(Exception ex)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (var e = ex; e != null; e = e.InnerException)
+            {
+                sb.AppendLine($"{e.GetType().FullName}: {e.Message}");
+                if (e is ReflectionTypeLoadException rtle)
+                {
+                    foreach (var le in rtle.LoaderExceptions ?? Array.Empty<Exception>())
+                        sb.AppendLine($"  loader: {le?.Message}");
+                }
+                if (e is FileLoadException fle && !string.IsNullOrEmpty(fle.FusionLog))
+                    sb.AppendLine($"  fusion: {fle.FusionLog}");
+            }
+            sb.AppendLine(ex.StackTrace);
+            sb.AppendLine("Loaded assemblies relevant to Roslyn:");
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies()
+                         .Where(a => !a.IsDynamic)
+                         .OrderBy(a => a.GetName().Name))
+            {
+                var n = a.GetName();
+                if (n.Name.StartsWith("Microsoft.CodeAnalysis") || n.Name.StartsWith("System.Collections.Immutable")
+                    || n.Name.StartsWith("System.Reflection.Metadata") || n.Name.StartsWith("System.Memory")
+                    || n.Name.StartsWith("System.Buffers") || n.Name.StartsWith("System.Runtime.CompilerServices.Unsafe")
+                    || n.Name.StartsWith("System.Numerics.Vectors") || n.Name.StartsWith("System.Text.Encoding.CodePages"))
+                {
+                    string loc;
+                    try { loc = a.Location; } catch { loc = "?"; }
+                    sb.AppendLine($"  {n.Name} {n.Version} {loc}");
+                }
+            }
+            return sb.ToString();
         }
 
         private object CompileAndExecuteCode(string code, Document doc, object[] parameters)
@@ -118,19 +184,48 @@ namespace AIGeneratedCode
             var syntaxTree = CSharpSyntaxTree.ParseText(wrappedCode);
 
             // Add the required assembly references (reference all loaded assemblies)
-            var references = AppDomain.CurrentDomain.GetAssemblies()
-                .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-                .Select(a => MetadataReference.CreateFromFile(a.Location))
-                .Cast<MetadataReference>()
-                .ToList();
+            // Metadata is read lazily by Roslyn, so force it here and skip assemblies it cannot parse
+            // (e.g. native or obfuscated assemblies of other Revit add-ins), which would otherwise fail the whole compilation.
+            var references = new List<MetadataReference>();
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (a.IsDynamic || string.IsNullOrEmpty(a.Location)) continue;
+                try
+                {
+                    var reference = MetadataReference.CreateFromFile(a.Location);
+                    reference.GetMetadata();
+                    references.Add(reference);
+                }
+                catch (Exception)
+                {
+                    // Skip unreadable assembly
+                }
+            }
 
             // Compile the code
-            var compilation = CSharpCompilation.Create(
-                "AIGeneratedCode",
-                syntaxTrees: new[] { syntaxTree },
-                references: references,
-                options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-            );
+            CSharpCompilation compilation = null;
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                compilation = CSharpCompilation.Create(
+                    "AIGeneratedCode",
+                    syntaxTrees: new[] { syntaxTree },
+                    references: references,
+                    options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                );
+
+                // CS0009: "Metadata file '...' could not be opened". Some assemblies loaded in Revit pass the lazy
+                // checks above but still cannot be read by Roslyn; drop them and try again.
+                var unreadable = compilation.GetDiagnostics()
+                    .Where(d => d.Id == "CS0009")
+                    .Select(d => d.GetMessage())
+                    .ToList();
+                if (unreadable.Count == 0) break;
+
+                var before = references.Count;
+                references.RemoveAll(r => r is PortableExecutableReference per && !string.IsNullOrEmpty(per.FilePath)
+                    && unreadable.Any(m => m.Contains(per.FilePath)));
+                if (references.Count == before) break;
+            }
 
             using (var ms = new MemoryStream())
             {
