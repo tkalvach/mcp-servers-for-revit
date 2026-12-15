@@ -64,6 +64,11 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "set_project_location",
+      "description": "Writes shared coordinates of the Project Base Point and the elevation base of level types, preview unless confirmed",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
       "commandName": "get_project_location",
       "description": "Reads base points, shared coordinates, project locations, Revit links and level elevation bases",
       "assemblyPath": "RevitMCPCommandSet.dll"
