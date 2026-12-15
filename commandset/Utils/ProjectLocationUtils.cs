@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 
 namespace RevitMCPCommandSet.Utils
 {
@@ -110,11 +110,20 @@ namespace RevitMCPCommandSet.Utils
                     name = l.Name,
                     elevationMm = MetricUnits.Mm(l.Elevation),
                     projectElevationMm = MetricUnits.Mm(l.ProjectElevation),
-                    // Elevation base: "Project Base Point" or "Survey Point"
-                    elevationBase = l.get_Parameter(BuiltInParameter.LEVEL_RELATIVE_BASE_TYPE)?.AsValueString()
-                        ?? (l.get_Parameter(BuiltInParameter.LEVEL_RELATIVE_BASE_TYPE)?.AsInteger() == 1 ? "Survey Point" : "Project Base Point")
+                    // Elevation base is a property of the level type: 0 = Project Base Point, 1 = Survey Point
+                    elevationBase = ElevationBase(doc, l),
+                    levelType = doc.GetElement(l.GetTypeId())?.Name
                 })
                 .ToList();
+        }
+
+        private static string ElevationBase(Document doc, Level level)
+        {
+            var parameter = doc.GetElement(level.GetTypeId())?.get_Parameter(BuiltInParameter.LEVEL_RELATIVE_BASE_TYPE)
+                            ?? level.get_Parameter(BuiltInParameter.LEVEL_RELATIVE_BASE_TYPE);
+            if (parameter == null || parameter.StorageType != StorageType.Integer)
+                return null;
+            return parameter.AsInteger() == 1 ? "Survey Point" : "Project Base Point";
         }
 
         private static object Xyz(XYZ point)
