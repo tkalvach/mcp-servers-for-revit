@@ -49,7 +49,7 @@ namespace RevitMCPCommandSet.Utils
             return new { x = Math.Round(vector.X, 3), y = Math.Round(vector.Y, 3), z = Math.Round(vector.Z, 3) };
         }
 
-        private static List<object> Parameters(Element element)
+        public static List<object> Parameters(Element element)
         {
             var result = new List<object>();
             foreach (Parameter parameter in element.Parameters)

@@ -64,6 +64,11 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "get_project_location",
+      "description": "Reads base points, shared coordinates, project locations, Revit links and level elevation bases",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
       "commandName": "flip_instance",
       "description": "Flips doors and windows without mirroring",
       "assemblyPath": "RevitMCPCommandSet.dll"
