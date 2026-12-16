@@ -96,6 +96,10 @@ namespace RevitMCPCommandSet.Services
                 throw new ArgumentException("No sheets given and the active view is not a sheet");
 
             var pm = doc.PrintManager;
+            // Touching the print manager can make Revit show a modal warning about a stored print setting,
+            // which would block this command until someone clicks it, so such a box is closed automatically.
+            var settingNames = doc.GetPrintSettingIds().Select(id => doc.GetElement(id)?.Name).ToList();
+            using var dismisser = new RevitWarningDismisser(settingNames);
             var ps = pm.PrintSetup;
             string oldPrinter = pm.PrinterName;
 
@@ -155,6 +159,7 @@ namespace RevitMCPCommandSet.Services
                     printer = req.Printer,
                     ghostscript = gs,
                     problems,
+                    closedWarnings = dismisser.ClosedCount,
                     existingFiles = existing,
                     sheets = planView,
                     note = blocked
@@ -207,6 +212,7 @@ namespace RevitMCPCommandSet.Services
                 applied = true,
                 document = doc.Title,
                 results,
+                closedWarnings = dismisser.ClosedCount,
                 remainingSheetNumbers = remaining,
                 note = remaining.Count > 0 ? "Time budget used, call again with the remaining sheet numbers" : null
             };
