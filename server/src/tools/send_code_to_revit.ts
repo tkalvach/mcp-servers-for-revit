@@ -3,10 +3,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
 const transactionModeSchema = z
-  .enum(["auto", "none"])
+  .enum(["auto", "none", "dryRun"])
   .default("auto")
   .describe(
-    "How the snippet should interact with Revit transactions. Use 'auto' to wrap the snippet in a transaction, or 'none' when the called code manages its own transactions."
+    "How the snippet should interact with Revit transactions. Use 'auto' to wrap the snippet in a transaction, 'none' when the called code manages its own transactions, or 'dryRun' to run it in a transaction, commit it so that Revit reports all failures, and then undo everything. Revit warnings are suppressed and returned in 'warnings'; errors roll the transaction back and are returned in 'errors'."
   );
 
 export function registerSendCodeToRevitTool(server: McpServer) {
@@ -36,6 +36,19 @@ export function registerSendCodeToRevitTool(server: McpServer) {
 
       try {
         const response = await withRevitConnection(async (revitClient) => {
+          if (args.transactionMode === "dryRun") {
+            // An older plugin treats an unknown mode as "auto" and would save the changes
+            const probe = await revitClient.sendCommand("send_code_to_revit", {
+              code: "return null;",
+              parameters: [],
+              transactionMode: "dryRun",
+            });
+            if (probe?.mode !== "dryRun") {
+              throw new Error(
+                "The Revit plugin does not support dryRun yet. Update the plugin first."
+              );
+            }
+          }
           return await revitClient.sendCommand("send_code_to_revit", params);
         });
 

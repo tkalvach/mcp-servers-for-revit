@@ -5,6 +5,7 @@ using Autodesk.Revit.UI;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Newtonsoft.Json;
+using RevitMCPCommandSet.Utils;
 using RevitMCPSDK.API.Interfaces;
 
 namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
@@ -16,6 +17,7 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
     {
         public const string TransactionModeAuto = "auto";
         public const string TransactionModeNone = "none";
+        public const string TransactionModeDryRun = "dryRun";
 
         // Revit 2020 (.NET Framework 4.8) has no binding redirects for Roslyn's dependencies, so Roslyn asks
         // for e.g. System.Runtime.CompilerServices.Unsafe 4.0.4.1 while the newer file sits next to this assembly.
@@ -62,7 +64,7 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
         {
             _generatedCode = code;
             _executionParameters = parameters ?? Array.Empty<object>();
-            _transactionMode = transactionMode == TransactionModeNone ? TransactionModeNone : TransactionModeAuto;
+            _transactionMode = transactionMode;
             TaskCompleted = false;
             _resetEvent.Reset();
         }
@@ -76,38 +78,46 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
 
         public void Execute(UIApplication app)
         {
+            McpFailureGuard guard = null;
+            ResultInfo = new ExecutionResultInfo { Mode = _transactionMode };
             try
             {
                 var doc = app.ActiveUIDocument.Document;
-                ResultInfo = new ExecutionResultInfo();
+                guard = new McpFailureGuard(app);
 
                 object result;
-                if (_transactionMode == TransactionModeNone)
+                switch (_transactionMode)
                 {
-                    result = CompileAndExecuteCode(
-                        code: _generatedCode,
-                        doc: doc,
-                        parameters: _executionParameters
-                    );
+                    case TransactionModeNone:
+                        result = CompileAndExecuteCode(_generatedCode, doc, _executionParameters);
+                        break;
+                    case TransactionModeAuto:
+                        result = ExecuteInTransaction(doc);
+                        break;
+                    case TransactionModeDryRun:
+                        // Commit inside a group, so that commit-time failures show up, then undo the group
+                        using (var group = new TransactionGroup(doc, "Execute AI code (dry run)"))
+                        {
+                            group.Start();
+                            try
+                            {
+                                result = ExecuteInTransaction(doc);
+                            }
+                            finally
+                            {
+                                group.RollBack();
+                            }
+                        }
+                        break;
+                    default:
+                        // An unknown mode must never fall back to one that changes the model
+                        throw new ArgumentException($"Unknown transactionMode '{_transactionMode}'");
                 }
-                else
-                {
-                    using (var transaction = new Transaction(doc, "Execute AI code"))
-                    {
-                        transaction.Start();
 
-                        result = CompileAndExecuteCode(
-                            code: _generatedCode,
-                            doc: doc,
-                            parameters: _executionParameters
-                        );
-
-                        transaction.Commit();
-                    }
-                }
-
-                ResultInfo.Success = true;
+                ResultInfo.Success = guard.Errors.Count == 0;
                 ResultInfo.Result = JsonConvert.SerializeObject(result);
+                if (!ResultInfo.Success)
+                    ResultInfo.ErrorMessage = "Revit reported errors and rolled the transaction back";
             }
             catch (Exception ex)
             {
@@ -116,8 +126,30 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
             }
             finally
             {
+                if (guard != null)
+                {
+                    ResultInfo.Warnings = guard.Warnings;
+                    ResultInfo.Errors = guard.Errors;
+                    ResultInfo.Dialogs = guard.Dialogs;
+                    guard.Dispose();
+                }
                 TaskCompleted = true;
                 _resetEvent.Set();
+            }
+        }
+
+        private object ExecuteInTransaction(Document doc)
+        {
+            using (var transaction = new Transaction(doc, "Execute AI code"))
+            {
+                transaction.Start();
+                // Also applies to the implicit rollback when the code throws
+                transaction.SetFailureHandlingOptions(McpFailureGuard.Quiet(transaction));
+
+                var result = CompileAndExecuteCode(_generatedCode, doc, _executionParameters);
+
+                transaction.Commit();
+                return result;
             }
         }
 
@@ -267,5 +299,17 @@ namespace AIGeneratedCode
 
         [JsonProperty("errorMessage")]
         public string ErrorMessage { get; set; } = string.Empty;
+
+        [JsonProperty("mode")]
+        public string Mode { get; set; }
+
+        [JsonProperty("warnings")]
+        public List<string> Warnings { get; set; } = new List<string>();
+
+        [JsonProperty("errors")]
+        public List<string> Errors { get; set; } = new List<string>();
+
+        [JsonProperty("dialogs")]
+        public List<string> Dialogs { get; set; } = new List<string>();
     }
 }
